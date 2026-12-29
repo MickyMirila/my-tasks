@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutDashboard, LogOut, Menu, Plus, X } from "lucide-react";
+import { CalendarRange, LayoutDashboard, LogOut, Menu, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -64,6 +64,9 @@ function Nav({ path, canLogout }: { path: string; canLogout: boolean }) {
       <nav className="mt-6 min-h-0 flex-1 overflow-y-auto" aria-label="ניווט ראשי">
         <Link href="/" className={item(path === "/")} aria-current={path === "/" ? "page" : undefined}>
           <LayoutDashboard size={19} aria-hidden /> דשבורד
+        </Link>
+        <Link href="/days" className={`mt-0.5 ${item(path === "/days")}`} aria-current={path === "/days" ? "page" : undefined}>
+          <CalendarRange size={19} aria-hidden /> לוח ימים
         </Link>
         <div className="mt-5 mb-1 flex items-center justify-between ps-3">
           <h2 className="text-sm font-bold text-dim">מרחבים</h2>

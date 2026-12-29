@@ -1,14 +1,15 @@
 "use client";
 
-import { Check, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import Link from "next/link";
 import { WEEKDAYS, longDate, weekStart, weekday } from "@/lib/dates";
 import { byPriority, type Space, type Task } from "@/lib/domain";
 import { useApp } from "./provider";
+import { NoSpacesShown, SpaceFilter } from "./space-filter";
 import { DoneCheck, DueTag, PriorityTag, StatusTag, VIEW_ICON } from "./ui";
 
 export function Dashboard() {
-  const { spaces, tasks, hiddenSpaceIds, setHiddenSpaces, today, openTask, openSpace } = useApp();
+  const { spaces, tasks, hiddenSpaceIds, today, openTask, openSpace } = useApp();
   const shown = spaces.filter((s) => !hiddenSpaceIds.includes(s.id));
   const open = tasks.filter((t) => t.status !== "done" && shown.some((s) => s.id === t.space_id)).sort(byPriority);
 
@@ -16,9 +17,6 @@ export function Dashboard() {
   const late = open.filter((t) => t.due_date !== null && t.due_date < today);
   const forToday = open.filter((t) => t.due_date === today);
   const urgent = open.filter((t) => t.priority === "urgent" && !(t.due_date !== null && t.due_date <= today));
-
-  const toggle = (id: number) =>
-    setHiddenSpaces(hiddenSpaceIds.includes(id) ? hiddenSpaceIds.filter((x) => x !== id) : [...hiddenSpaceIds, id]);
 
   if (!spaces.length) {
     return (
@@ -40,27 +38,10 @@ export function Dashboard() {
         <button className="btn-main" onClick={() => openTask({ space_id: shown[0]?.id })}><Plus size={18} /> משימה חדשה</button>
       </header>
 
-      <div className="mt-5 flex flex-wrap items-center gap-2" role="group" aria-label="מרחבים שמוצגים בדשבורד">
-        <span className="me-1 text-sm font-bold text-dim">מציגים:</span>
-        {spaces.map((s) => {
-          const on = !hiddenSpaceIds.includes(s.id);
-          return (
-            <button
-              key={s.id} aria-pressed={on} onClick={() => toggle(s.id)}
-              className={`flex h-10 items-center gap-2 rounded-full border px-4 font-semibold transition-colors ${on ? "bg-panel" : "border-line text-dim hover:bg-panel"}`}
-              style={on ? { borderColor: s.color } : undefined}
-            >
-              <span className="grid size-4 place-items-center rounded-[5px] border-2 text-white" style={{ borderColor: on ? s.color : "#aab3ac", background: on ? s.color : "transparent" }}>
-                {on && <Check size={11} strokeWidth={4} aria-hidden />}
-              </span>
-              {s.name}
-            </button>
-          );
-        })}
-      </div>
+      <div className="mt-5"><SpaceFilter /></div>
 
       {shown.length === 0 ? (
-        <p className="mt-10 rounded-xl border border-dashed border-line py-12 text-center text-dim">לא נבחרו מרחבים. לחיצה על מרחב למעלה תציג אותו כאן.</p>
+        <NoSpacesShown />
       ) : (
         <>
           <section className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="מצב המרחבים">

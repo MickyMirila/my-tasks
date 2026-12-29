@@ -6,6 +6,7 @@ import { resolvePending, runAgent, type CallModel } from "../lib/agent";
 import { createSession, isPassword, isValidSession } from "../lib/auth";
 import { addDays, dueLabel, isIsoDate, monthGrid, today, weekStart } from "../lib/dates";
 import { closeDb, db } from "../lib/db";
+import { planDays } from "../lib/planner";
 import { countAgentRequest, createSpace, createTask, listTasks, updateTasks } from "../lib/store";
 
 const PORT = 5611;
@@ -217,4 +218,23 @@ test("dates", () => {
     assert.ok(grid.includes(`${y}-${String(m + 1).padStart(2, "0")}-01`));
   }
   assert.equal(today(new Date("2026-12-28T22:30:00Z")), "2026-12-29", "uses Israel time, not UTC");
+});
+
+test("day board: every task shows once, in the right place", async () => {
+  await createTask({ space_id: work, title: "ללא תאריך" });
+  await createTask({ space_id: work, title: "סגורה להיום", due_date: now, status: "done", priority: "urgent" });
+  await createTask({ space_id: work, title: "פתוחה להיום", due_date: now, priority: "low" });
+  const all = await listTasks();
+  const titles = (tasks: { title: string }[]) => tasks.map((t) => t.title);
+
+  const week = planDays(all, now, now);
+  assert.equal(week.days.length, 7);
+  assert.deepEqual(titles(week.days[0].tasks), ["פתוחה להיום", "סגורה להיום"], "open tasks come first");
+  assert.deepEqual(titles(week.days[1].tasks), ["עבודה 1"]);
+  assert.deepEqual(titles(week.late), ["בית 5", "בית 4", "בית 3", "בית 2", "בית 1"], "oldest first");
+  assert.deepEqual(titles(week.undated), ["ללא תאריך"]);
+
+  const lastWeek = planDays(all, addDays(now, -7), now);
+  assert.deepEqual(lastWeek.late, [], "late tasks move to their own day once it is on screen");
+  assert.equal(lastWeek.days.flatMap((d) => d.tasks).length, 5);
 });
