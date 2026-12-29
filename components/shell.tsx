@@ -10,7 +10,7 @@ import { SpaceDialog } from "./space-dialog";
 import { TaskDialog } from "./task-dialog";
 import { Logo, VIEW_ICON } from "./ui";
 
-export function Shell({ children }: { children: React.ReactNode }) {
+export function Shell({ canLogout, children }: { canLogout: boolean; children: React.ReactNode }) {
   const { error, dismissError, taskDialog, spaceDialog } = useApp();
   const path = usePathname();
   const [menu, setMenu] = useState(false);
@@ -30,7 +30,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <Logo />
           <button className="icon-btn lg:hidden" onClick={() => setMenu(false)} aria-label="סגירת תפריט"><X size={20} /></button>
         </div>
-        <Nav path={path} />
+        <Nav path={path} canLogout={canLogout} />
       </aside>
 
       {/* On wide screens the open chat pushes the page aside, so changes stay visible. */}
@@ -49,7 +49,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Nav({ path }: { path: string }) {
+function Nav({ path, canLogout }: { path: string; canLogout: boolean }) {
   const { spaces, tasks, openSpace } = useApp();
   const item = (active: boolean) =>
     `flex h-11 items-center gap-3 rounded-lg px-3 text-base transition-colors ${active ? "bg-brand-soft font-bold" : "hover:bg-page"}`;
@@ -87,9 +87,13 @@ function Nav({ path }: { path: string }) {
         </ul>
       </nav>
       {/* The bottom gap is where the agent button sits. */}
-      <button className="mb-24 flex h-10 items-center gap-3 rounded-lg px-3 text-dim hover:bg-page" onClick={logout}>
-        <LogOut size={18} aria-hidden /> יציאה
-      </button>
+      <div className="h-34 shrink-0">
+        {canLogout && (
+          <button className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-dim hover:bg-page" onClick={logout}>
+            <LogOut size={18} aria-hidden /> יציאה
+          </button>
+        )}
+      </div>
     </>
   );
 }

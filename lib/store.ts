@@ -38,6 +38,15 @@ export async function setHiddenSpaces(ids: unknown) {
   );
 }
 
+/** Counts one agent request and returns today's total. */
+export async function countAgentRequest() {
+  const [row] = await db.query<{ requests: number }>(
+    `INSERT INTO mytasks_agent_usage (day, requests) VALUES ((now() AT TIME ZONE 'Asia/Jerusalem')::date, 1)
+     ON CONFLICT (day) DO UPDATE SET requests = mytasks_agent_usage.requests + 1 RETURNING requests`,
+  );
+  return row.requests;
+}
+
 /* ---------- validation ---------- */
 
 type Raw = Record<string, unknown>;

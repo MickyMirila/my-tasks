@@ -360,10 +360,16 @@ Working rules:
 export type CallModel = (instructions: string, input: ResponseInputItem[]) => Promise<Pick<Response, "output" | "output_text">>;
 
 let client: OpenAI | undefined;
-const callOpenAI: CallModel = (system, input) => {
-  client ??= new OpenAI({ timeout: 45_000, maxRetries: 1 });
+/** OpenRouter speaks the OpenAI Responses API, so the OpenAI SDK is used as the client. */
+const callOpenRouter: CallModel = (system, input) => {
+  client ??= new OpenAI({
+    apiKey: process.env.OPENROUTER_API_KEY,
+    baseURL: process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1",
+    timeout: 45_000,
+    maxRetries: 1,
+  });
   return client.responses.create({
-    model: process.env.OPENAI_MODEL || "gpt-6-luna",
+    model: process.env.AGENT_MODEL || "openai/gpt-6-luna",
     instructions: system,
     input,
     tools: TOOLS,
@@ -374,7 +380,7 @@ const callOpenAI: CallModel = (system, input) => {
   });
 };
 
-export async function runAgent(history: ChatTurn[], scope: Scope, callModel: CallModel = callOpenAI): Promise<AgentReply> {
+export async function runAgent(history: ChatTurn[], scope: Scope, callModel: CallModel = callOpenRouter): Promise<AgentReply> {
   const spaces = (await listSpaces()).filter((s) => scope === "all" || s.id === scope);
   if (scope !== "all" && !spaces.length) throw new UserError("המרחב שנבחר כבר לא קיים", 404);
   const turn: Turn = { now: today(), spaces, tasks: await listTasks(spaces.map((s) => s.id)), ops: [] };

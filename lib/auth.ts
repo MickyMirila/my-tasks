@@ -5,6 +5,9 @@ export const SESSION_COOKIE = "mytasks_session";
 export const SESSION_DAYS = 30;
 const MAX_FAILURES = 10;
 
+/** The password is optional: without APP_PASSWORD the app is open to anyone with the link. */
+export const needsPassword = () => Boolean(process.env.APP_PASSWORD);
+
 const digest = (s: string) => createHash("sha256").update(s).digest();
 const same = (a: string, b: string) => timingSafeEqual(digest(a), digest(b));
 
@@ -21,11 +24,12 @@ export function createSession(now = Date.now()) {
 }
 
 export function isValidSession(cookie: string | undefined, now = Date.now()) {
+  if (!needsPassword()) return true;
   const [expires, signature] = (cookie ?? "").split(".");
   return Boolean(expires && signature) && same(signature, sign(expires)) && Number(expires) > now;
 }
 
-export const isPassword = (input: string) => Boolean(process.env.APP_PASSWORD) && same(input, process.env.APP_PASSWORD!);
+export const isPassword = (input: string) => needsPassword() && same(input, process.env.APP_PASSWORD!);
 
 export async function tooManyFailures(ip: string) {
   await db.query("DELETE FROM mytasks_login_failures WHERE at < now() - interval '15 minutes'");

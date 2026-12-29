@@ -4,7 +4,7 @@
 
 - **מרחבים** עם צבע ותצוגה לבחירה: קנבן עם גרירה, רשימת TODO לפי עדיפות, או לוח שנה חודשי
 - **דשבורד** עם משימות באיחור, להיום ודחופות, וכרטיס מצב לכל מרחב
-- **סוכן** (GPT-6 Luna) עם חמישה כלים: קריאה, הוספה, עדכון, מחיקה וסיכום
+- **סוכן** (GPT-6 Luna דרך OpenRouter) עם חמישה כלים: קריאה, הוספה, עדכון, מחיקה וסיכום
 
 ## איך הסוכן נשאר בשליטה
 
@@ -29,14 +29,14 @@ npm run dev
 | משתנה | תיאור |
 |---|---|
 | `DATABASE_URL` | חיבור ל-Postgres |
-| `OPENAI_API_KEY` | מפתח OpenAI, בשימוש בשרת בלבד |
-| `APP_PASSWORD` | סיסמת הכניסה למערכת |
-| `OPENAI_MODEL` | לא חובה, ברירת המחדל `gpt-6-luna` |
+| `OPENROUTER_API_KEY` | מפתח OpenRouter, בשימוש בשרת בלבד |
+| `APP_PASSWORD` | לא חובה. בלי סיסמה המערכת פתוחה לכל מי שיש לו את הקישור, והסוכן מוגבל ל-200 בקשות ביום |
+| `AGENT_MODEL` | לא חובה, ברירת המחדל `openai/gpt-6-luna` |
 
 ## בדיקות
 
-`npm test` מריץ את לוגיקת הסוכן, ההזדהות והתאריכים מול Postgres אמיתי בזיכרון, בלי קריאות ל-OpenAI.
+`npm test` מריץ את לוגיקת הסוכן, ההזדהות והתאריכים מול Postgres אמיתי בזיכרון, בלי קריאות למודל.
 
 ## טכנולוגיות
 
-Next.js, React, TypeScript, Tailwind CSS, Postgres, dnd-kit, OpenAI Responses API
+Next.js, React, TypeScript, Tailwind CSS, Postgres, dnd-kit, OpenRouter Responses API

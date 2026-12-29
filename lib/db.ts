@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS mytasks_pending_actions (
   plan JSONB NOT NULL,
   expires_at TIMESTAMPTZ NOT NULL
 );
+CREATE TABLE IF NOT EXISTS mytasks_agent_usage (day DATE PRIMARY KEY, requests INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS mytasks_login_failures (ip TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now());
 `;
 

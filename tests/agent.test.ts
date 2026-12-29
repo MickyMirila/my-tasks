@@ -6,7 +6,7 @@ import { resolvePending, runAgent, type CallModel } from "../lib/agent";
 import { createSession, isPassword, isValidSession } from "../lib/auth";
 import { addDays, dueLabel, isIsoDate, monthGrid, today, weekStart } from "../lib/dates";
 import { closeDb, db } from "../lib/db";
-import { createSpace, createTask, listTasks, updateTasks } from "../lib/store";
+import { countAgentRequest, createSpace, createTask, listTasks, updateTasks } from "../lib/store";
 
 const PORT = 5611;
 let pg: PGlite;
@@ -183,7 +183,15 @@ test("sessions: valid, tampered, expired, and password change", () => {
   assert.ok(isPassword("test-password") && !isPassword("test-passwor") && !isPassword(""));
   process.env.APP_PASSWORD = "changed";
   assert.ok(!isValidSession(cookie));
+  delete process.env.APP_PASSWORD;
+  assert.ok(isValidSession(undefined), "no password means open access");
+  assert.ok(!isPassword(""));
   process.env.APP_PASSWORD = "test-password";
+});
+
+test("agent requests are counted per day", async () => {
+  assert.equal(await countAgentRequest(), 1);
+  assert.equal(await countAgentRequest(), 2);
 });
 
 test("dates", () => {
