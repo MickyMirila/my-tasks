@@ -1,0 +1,179 @@
+import { db, type Db } from "./db";
+import { isIsoDate } from "./dates";
+import { PRIORITIES, STATUSES, VIEWS, type AppData, type NewTask, type Space, type Task, type TaskPatch, type View } from "./domain";
+
+/** An error whose message is safe to show to the user. */
+export class UserError extends Error {
+  constructor(message: string, readonly status = 400) {
+    super(message);
+  }
+}
+
+const SPACE_COLS = "id, name, color, view";
+const TASK_COLS = `id, space_id, title, notes, priority, status, due_date, position,
+  (completed_at AT TIME ZONE 'Asia/Jerusalem')::date AS completed_on`;
+
+export const listSpaces = (conn: Db = db) => conn.query<Space>(`SELECT ${SPACE_COLS} FROM mytasks_spaces ORDER BY id`);
+
+export const listTasks = (spaceIds?: number[], conn: Db = db) =>
+  spaceIds
+    ? conn.query<Task>(`SELECT ${TASK_COLS} FROM mytasks_tasks WHERE space_id = ANY($1::int[]) ORDER BY position, id`, [spaceIds])
+    : conn.query<Task>(`SELECT ${TASK_COLS} FROM mytasks_tasks ORDER BY position, id`);
+
+export async function loadAppData(): Promise<AppData> {
+  const [spaces, tasks, settings] = await Promise.all([
+    listSpaces(),
+    listTasks(),
+    db.query<{ value: number[] }>("SELECT value FROM mytasks_settings WHERE key = 'dashboard_hidden'"),
+  ]);
+  return { spaces, tasks, hiddenSpaceIds: settings[0]?.value ?? [] };
+}
+
+export async function setHiddenSpaces(ids: unknown) {
+  if (!Array.isArray(ids) || !ids.every(Number.isInteger)) throw new UserError("בחירת מרחבים לא תקינה");
+  await db.query(
+    `INSERT INTO mytasks_settings (key, value) VALUES ('dashboard_hidden', $1::jsonb)
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+    [JSON.stringify(ids)],
+  );
+}
+
+/* ---------- validation ---------- */
+
+type Raw = Record<string, unknown>;
+
+function text(v: unknown, label: string, max: number, required: boolean) {
+  if (typeof v !== "string") throw new UserError(`${label} לא תקין`);
+  const s = v.trim();
+  if (required && !s) throw new UserError(`חסר ${label}`);
+  if (s.length > max) throw new UserError(`${label} ארוך מדי (עד ${max} תווים)`);
+  return s;
+}
+
+function oneOf<T extends string>(v: unknown, options: readonly T[], label: string): T {
+  if (!options.includes(v as T)) throw new UserError(`${label} לא מוכר`);
+  return v as T;
+}
+
+/** Validates untrusted input (browser or model). Bad values are errors, never silently dropped. */
+export function parseTaskPatch(raw: Raw): TaskPatch {
+  const p: TaskPatch = {};
+  if (raw.title !== undefined) p.title = text(raw.title, "שם משימה", 300, true);
+  if (raw.notes !== undefined) p.notes = text(raw.notes, "תיאור", 5000, false);
+  if (raw.priority !== undefined) p.priority = oneOf(raw.priority, PRIORITIES, "ערך עדיפות");
+  if (raw.status !== undefined) p.status = oneOf(raw.status, STATUSES, "ערך סטטוס");
+  if (raw.due_date !== undefined) {
+    if (raw.due_date !== null && !isIsoDate(raw.due_date)) throw new UserError("תאריך יעד לא תקין");
+    p.due_date = raw.due_date;
+  }
+  if (raw.space_id !== undefined) {
+    if (!Number.isInteger(raw.space_id)) throw new UserError("מרחב לא תקין");
+    p.space_id = raw.space_id as number;
+  }
+  if (raw.position !== undefined) {
+    if (!Number.isFinite(raw.position)) throw new UserError("מיקום לא תקין");
+    p.position = raw.position as number;
+  }
+  return p;
+}
+
+export function parseNewTask(raw: Raw): NewTask {
+  const p = parseTaskPatch(raw);
+  if (p.title === undefined) throw new UserError("חסר שם משימה");
+  if (p.space_id === undefined) throw new UserError("חסר מרחב");
+  return p as NewTask;
+}
+
+/* ---------- tasks ---------- */
+
+export async function createTask(t: NewTask, conn: Db = db): Promise<Task> {
+  const rows = await conn.query<Task>(
+    `INSERT INTO mytasks_tasks (space_id, title, notes, priority, status, due_date, completed_at, position)
+     SELECT s.id, $2, $3, $4, $5, $6::date, CASE WHEN $5 = 'done' THEN now() END,
+            COALESCE($7::float8, (SELECT COALESCE(MAX(position), 0) + 1024 FROM mytasks_tasks))
+       FROM mytasks_spaces s WHERE s.id = $1
+     RETURNING ${TASK_COLS}`,
+    [t.space_id, t.title, t.notes ?? "", t.priority ?? "medium", t.status ?? "new", t.due_date ?? null, t.position ?? null],
+  );
+  if (!rows[0]) throw new UserError("המרחב לא נמצא", 404);
+  return rows[0];
+}
+
+/** Updates any number of tasks. `within` limits the change to tasks living in those spaces. */
+export async function updateTasks(
+  ids: number[],
+  patch: TaskPatch,
+  opts: { within?: number[]; shiftDays?: number; conn?: Db } = {},
+): Promise<Task[]> {
+  const params: unknown[] = [ids];
+  const bind = (v: unknown, cast = "") => `$${params.push(v)}${cast}`;
+  const sets = ["updated_at = now()"];
+  if (patch.title !== undefined) sets.push(`title = ${bind(patch.title)}`);
+  if (patch.notes !== undefined) sets.push(`notes = ${bind(patch.notes)}`);
+  if (patch.priority !== undefined) sets.push(`priority = ${bind(patch.priority)}`);
+  if (patch.space_id !== undefined) sets.push(`space_id = ${bind(patch.space_id, "::int")}`);
+  if (patch.due_date !== undefined) sets.push(`due_date = ${bind(patch.due_date, "::date")}`);
+  else if (opts.shiftDays) sets.push(`due_date = due_date + ${bind(opts.shiftDays, "::int")}`);
+  if (patch.status !== undefined) {
+    sets.push(`status = ${bind(patch.status)}`);
+    sets.push(patch.status === "done" ? "completed_at = COALESCE(completed_at, now())" : "completed_at = NULL");
+  }
+  if (patch.position !== undefined) sets.push(`position = ${bind(patch.position, "::float8")}`);
+  else if (patch.status !== undefined || patch.space_id !== undefined)
+    // Land at the end of the target column; adding the id keeps bulk moves distinct.
+    sets.push("position = (SELECT MAX(position) FROM mytasks_tasks) + id");
+  const scope = opts.within ? ` AND space_id = ANY(${bind(opts.within)}::int[])` : "";
+  try {
+    return await (opts.conn ?? db).query<Task>(
+      `UPDATE mytasks_tasks SET ${sets.join(", ")} WHERE id = ANY($1::int[])${scope} RETURNING ${TASK_COLS}`,
+      params,
+    );
+  } catch (e) {
+    if ((e as { code?: string }).code === "23503") throw new UserError("המרחב לא נמצא", 404);
+    throw e;
+  }
+}
+
+export async function deleteTasks(ids: number[], opts: { within?: number[]; conn?: Db } = {}): Promise<number> {
+  const rows = await (opts.conn ?? db).query(
+    `DELETE FROM mytasks_tasks WHERE id = ANY($1::int[]) AND ($2::int[] IS NULL OR space_id = ANY($2::int[])) RETURNING id`,
+    [ids, opts.within ?? null],
+  );
+  return rows.length;
+}
+
+/* ---------- spaces ---------- */
+
+function parseSpace(raw: Raw) {
+  const p: { name?: string; color?: string; view?: View } = {};
+  if (raw.name !== undefined) p.name = text(raw.name, "שם מרחב", 40, true);
+  if (raw.view !== undefined) p.view = oneOf(raw.view, VIEWS, "סוג תצוגה");
+  if (raw.color !== undefined) {
+    if (typeof raw.color !== "string" || !/^#[0-9a-f]{6}$/i.test(raw.color)) throw new UserError("צבע לא תקין");
+    p.color = raw.color;
+  }
+  return p;
+}
+
+export async function createSpace(raw: Raw): Promise<Space> {
+  const p = parseSpace(raw);
+  if (!p.name || !p.color || !p.view) throw new UserError("חסרים פרטים ליצירת המרחב");
+  const [row] = await db.query<Space>(
+    `INSERT INTO mytasks_spaces (name, color, view) VALUES ($1, $2, $3) RETURNING ${SPACE_COLS}`,
+    [p.name, p.color, p.view],
+  );
+  return row;
+}
+
+export async function updateSpace(id: number, raw: Raw): Promise<Space> {
+  const p = parseSpace(raw);
+  const [row] = await db.query<Space>(
+    `UPDATE mytasks_spaces SET name = COALESCE($2, name), color = COALESCE($3, color), view = COALESCE($4, view)
+      WHERE id = $1 RETURNING ${SPACE_COLS}`,
+    [id, p.name ?? null, p.color ?? null, p.view ?? null],
+  );
+  if (!row) throw new UserError("המרחב לא נמצא", 404);
+  return row;
+}
+
+export const deleteSpace = (id: number) => db.query("DELETE FROM mytasks_spaces WHERE id = $1", [id]);

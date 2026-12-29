@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-app), "Segoe UI", system-ui, sans-serif;
+  --color-page: #f4f5f2;
+  --color-panel: #ffffff;
+  --color-line: #e1e4dd;
+  --color-ink: #1d2521;
+  --color-dim: #5c6660;
+  --color-brand: #1f5f4c;
+  --color-brand-soft: #e5efea;
+  --color-late: #b42318;
+  --shadow-card: 0 1px 2px rgb(29 37 33 / 0.06);
+  --shadow-lift: 0 12px 32px -8px rgb(29 37 33 / 0.28);
+}
+
+@layer base {
+  body { background: var(--color-page); color: var(--color-ink); font-family: var(--font-sans); }
+  button:not(:disabled), select { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+  * { scrollbar-width: thin; scrollbar-color: #c5cbc4 transparent; }
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 h-10 text-[15px] font-semibold whitespace-nowrap transition-colors disabled:opacity-50;
+}
+@utility btn-main {
+  @apply btn bg-brand text-white hover:bg-[#184c3d];
+}
+@utility btn-quiet {
+  @apply btn border border-line bg-panel hover:bg-page;
+}
+@utility btn-danger {
+  @apply btn bg-late text-white hover:bg-[#912018];
+}
+@utility icon-btn {
+  @apply inline-grid size-10 shrink-0 place-items-center rounded-lg text-dim transition-colors hover:bg-ink/6 hover:text-ink;
+}
+@utility field {
+  @apply w-full rounded-lg border border-line bg-panel px-3 h-11 text-base outline-none focus:border-brand focus:ring-3 focus:ring-brand/15;
+}
+@utility field-label {
+  @apply mb-1.5 block text-sm font-semibold text-dim;
+}
+
+dialog.sheet {
+  @apply m-auto w-[min(34rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-2xl bg-panel p-0 text-ink shadow-lift;
+}
+dialog.sheet::backdrop { background: rgb(29 37 33 / 0.45); }
+
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes blink { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+.rise { animation: rise 0.18s ease-out; }
+.blink { animation: blink 1.2s infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
