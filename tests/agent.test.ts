@@ -152,6 +152,19 @@ test("overdue filter, relative shift, and no-op changes", async () => {
   assert.deepEqual((await listTasks([work])).map((t) => t.due_date), [addDays(now, 8), addDays(now, 9)]);
 });
 
+test("a shift that would leave tasks overdue is refused, a target date works", async () => {
+  // Home tasks are 1 to 5 days late, so +1 day leaves four of them in the past.
+  const s = script(
+    [["update_tasks", { overdue: true, changes: { shift_days: 1 } }]],
+    [["update_tasks", { overdue: true, changes: { due_date: addDays(now, 1) } }]],
+  );
+  const r = await ask("all", s);
+  assert.match(s.outputs[0].error, /4 tasks would still be overdue/);
+  assert.equal(r.pending?.count, 5);
+  await resolvePending(r.pending!.id, true);
+  assert.ok((await listTasks([home])).every((t) => t.due_date === addDays(now, 1)));
+});
+
 test("summary counts", async () => {
   const [a] = await listTasks([work]);
   await updateTasks([a.id], { status: "done" });

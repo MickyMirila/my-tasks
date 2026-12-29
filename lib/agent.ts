@@ -197,8 +197,8 @@ export const TOOLS: FunctionTool[] = [
         notes: { type: "string" },
         status: { type: "string", enum: [...STATUSES] },
         priority: { type: "string", enum: [...PRIORITIES] },
-        due_date: { type: ["string", "null"], description: "YYYY-MM-DD, or null to clear" },
-        shift_days: { type: "integer", description: "Move each existing due date by N days, relative to itself" },
+        due_date: { type: ["string", "null"], description: "Set this exact date, YYYY-MM-DD, or null to clear. Use it whenever the user names a target day, such as מחר or יום ראשון." },
+        shift_days: { type: "integer", description: "Add N days to each task's own current due date. Only when the user gives an amount of time, such as ביומיים or בשבוע. Never for a target day." },
         space: { type: "string", description: "Move to this space (exact name)" },
       },
     },
@@ -264,6 +264,11 @@ function runTool(turn: Turn, name: string, a: Args): unknown {
       // Tasks already in the requested state are not a change, so they don't count.
       const changing = selected.filter((t) => keys.some((k) => t[k] !== patch[k]) || (shiftDays && t.due_date !== null));
       if (!changing.length) return { result: "nothing_to_change", tasks_matched: selected.length };
+      // "Postpone the overdue tasks to tomorrow" is easy to misread as "+1 day", which leaves old tasks overdue.
+      const stillLate = shiftDays && shiftDays > 0 ? changing.filter((t) => isOverdue(t, turn.now) && addDays(t.due_date!, shiftDays) < turn.now) : [];
+      if (stillLate.length) {
+        return { error: `Nothing was changed: after this shift ${stillLate.length} tasks would still be overdue. If the user named a target day, call again with due_date. Otherwise ask which date they want.` };
+      }
       return stage(turn, { type: "update", ids: changing.map((t) => t.id), patch, shiftDays }, changing.length);
     }
     case "delete_tasks": {
@@ -347,6 +352,7 @@ Statuses: new=חדשה, in_progress=בעבודה, paused=בהשהייה, done=ה
 
 Working rules:
 - Use the tools for facts and for changes. Never guess and never claim a change without a tool result.
+- "תדחה למחר" or any named day means due_date is that day for every selected task. "תדחה ביומיים" or "בשבוע" means shift_days.
 - Select exactly what the user asked for; don't add filters of your own. Prefer filters over long id lists.
 - "ok": say briefly, in past tense, what was done.
 - "waiting_for_approval": nothing has changed yet. Say how many tasks will change (total_tasks_waiting) and ask for approval with the buttons below the message.
