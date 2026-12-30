@@ -43,6 +43,8 @@ CREATE TABLE IF NOT EXISTS mytasks_tasks (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE mytasks_spaces ADD COLUMN IF NOT EXISTS topics TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE mytasks_tasks ADD COLUMN IF NOT EXISTS topic TEXT NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS mytasks_tasks_space ON mytasks_tasks(space_id);
 CREATE TABLE IF NOT EXISTS mytasks_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL);
 CREATE TABLE IF NOT EXISTS mytasks_pending_actions (

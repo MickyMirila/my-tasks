@@ -7,7 +7,7 @@ import { createSession, isPassword, isValidSession } from "../lib/auth";
 import { addDays, dueLabel, isIsoDate, monthGrid, today, weekStart } from "../lib/dates";
 import { closeDb, db } from "../lib/db";
 import { planDays } from "../lib/planner";
-import { countAgentRequest, createSpace, createTask, listTasks, updateTasks } from "../lib/store";
+import { countAgentRequest, createSpace, createTask, listSpaces, listTasks, updateSpace, updateTasks } from "../lib/store";
 
 const PORT = 5611;
 let pg: PGlite;
@@ -237,4 +237,51 @@ test("day board: every task shows once, in the right place", async () => {
   const lastWeek = planDays(all, addDays(now, -7), now);
   assert.deepEqual(lastWeek.late, [], "late tasks move to their own day once it is on screen");
   assert.equal(lastWeek.days.flatMap((d) => d.tasks).length, 5);
+});
+
+test("topics: listed on the space, renamed with their tasks, cleared on removal and on a move", async () => {
+  const milk = await createTask({ space_id: home, title: "חלב", topic: "קניות" });
+  const tires = await createTask({ space_id: home, title: "צמיגים", topic: "רכב" });
+  const topics = async () => (await listSpaces()).find((s) => s.id === home)!.topics;
+  const topicOf = async (id: number) => (await listTasks()).find((t) => t.id === id)!.topic;
+  assert.deepEqual(await topics(), ["קניות", "רכב"]);
+
+  await updateSpace(home, { topics: [{ was: "קניות", name: "רכב" }, { was: "רכב", name: "קניות" }, { was: null, name: "סידורים" }] });
+  assert.deepEqual([await topicOf(milk.id), await topicOf(tires.id)], ["רכב", "קניות"], "names can be swapped");
+  assert.deepEqual(await topics(), ["רכב", "קניות", "סידורים"]);
+
+  await updateSpace(home, { topics: [{ was: "קניות", name: null }] });
+  assert.deepEqual(await topics(), ["רכב", "סידורים"], "topics the editor didn't mention stay");
+  assert.equal(await topicOf(tires.id), "");
+  await updateSpace(home, { view: "kanban" });
+  assert.deepEqual(await topics(), ["רכב", "סידורים"]);
+
+  assert.equal((await updateTasks([milk.id], { space_id: home }))[0].topic, "רכב");
+  assert.equal((await updateTasks([milk.id], { space_id: work }))[0].topic, "");
+  assert.equal((await updateTasks([milk.id], { space_id: home, topic: "חדש" }))[0].topic, "חדש");
+  assert.deepEqual(await topics(), ["רכב", "סידורים", "חדש"]);
+  await assert.rejects(updateSpace(home, { topics: [{ was: null, name: "א" }, { was: null, name: "א" }] }));
+});
+
+test("agent uses existing topics, and opens a new one only when told to", async () => {
+  await updateSpace(home, { topics: [{ was: null, name: "קניות" }] });
+  const s = script(
+    [
+      ["add_tasks", { tasks: [{ title: "חלב", space: "בית", topic: "קניות" }] }],
+      ["add_tasks", { tasks: [{ title: "x", space: "בית", topic: "קנייות" }] }],
+      ["update_tasks", { space: "עבודה", changes: { topic: "קניות" } }],
+      ["read_tasks", { topic: "אין כזה" }],
+      ["add_tasks", { new_topic: true, tasks: [{ title: "טסט", space: "בית", topic: "רכב" }] }],
+    ],
+  );
+  const r = await ask("all", s);
+  assert.deepEqual(s.outputs.map((o) => Boolean(o.error)), [false, true, true, true, false]);
+  assert.equal(r.pending, null);
+  assert.match(s.seen[0], /"בית" \(topics: "קניות"\)/);
+  assert.deepEqual((await listSpaces())[0].topics, ["קניות", "רכב"]);
+
+  const read = script([["read_tasks", { topic: "קניות" }], ["update_tasks", { topic: "קניות", changes: { topic: null } }]]);
+  await ask(home, read);
+  assert.deepEqual(read.outputs[0].tasks.map((t: any) => [t.title, t.topic]), [["חלב", "קניות"]]);
+  assert.ok((await listTasks([home])).every((t) => t.topic !== "קניות"));
 });

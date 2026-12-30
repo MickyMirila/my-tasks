@@ -11,12 +11,15 @@ export interface Space {
   name: string;
   color: string;
   view: View;
+  /** Optional sub-groups inside the space, in display order. */
+  topics: string[];
 }
 
 export interface Task {
   id: number;
   space_id: number;
   title: string;
+  topic: string; // one of the space's topics, or ""
   notes: string;
   priority: Priority;
   status: Status;
@@ -28,11 +31,18 @@ export interface Task {
 export interface TaskPatch {
   space_id?: number;
   title?: string;
+  topic?: string;
   notes?: string;
   priority?: Priority;
   status?: Status;
   due_date?: string | null;
   position?: number;
+}
+
+/** One line of the topics editor: a new topic has no `was`, a removed one has no `name`. */
+export interface TopicEdit {
+  was: string | null;
+  name: string | null;
 }
 
 export type NewTask = TaskPatch & { space_id: number; title: string };
@@ -61,12 +71,17 @@ export const STATUS: Record<Status, { label: string }> = {
 
 export const VIEW: Record<View, { label: string; hint: string }> = {
   kanban: { label: "קנבן", hint: "עמודות לפי סטטוס, עם גרירה" },
-  todo: { label: "רשימת TODO", hint: "רשימה עם וי, לפי עדיפות" },
+  todo: { label: "רשימת TODO", hint: "רשימה עם וי, לפי נושא ועדיפות" },
   calendar: { label: "לוח שנה", hint: "חודש שלם לפי תאריך יעד" },
 };
 
 export const SPACE_COLORS = [
   "#0f8a6d", "#2563c9", "#8b46c1", "#c93a78", "#d1582a", "#b98a00", "#3f8f2f", "#0b8ca3", "#5b5fc7", "#6b7280",
+];
+
+/** The space's topics, including one that was just typed on a task and isn't in the saved list yet. */
+export const topicsOf = (space: Space, tasks: Task[]) => [
+  ...new Set([...space.topics, ...tasks.filter((t) => t.space_id === space.id && t.topic).map((t) => t.topic)]),
 ];
 
 export const byPriority = (a: Task, b: Task) =>

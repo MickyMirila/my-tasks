@@ -78,7 +78,17 @@ function findSpace(turn: Turn, name: unknown): Space {
   throw new UserError(`המרחב "${wanted}" לא נמצא בבחירה הנוכחית. זמינים: ${available}`);
 }
 
-const FILTERS = ["ids", "space", "status", "priority", "overdue", "due_on", "due_before", "due_after", "no_due_date", "search"];
+/** Topic names must match what the user already has, so a misspelling can't open a new one. */
+function checkTopic(turn: Turn, spaceIds: number[], name: string, allowNew: boolean) {
+  if (!name || allowNew) return;
+  for (const s of turn.spaces.filter((x) => spaceIds.includes(x.id))) {
+    if (!s.topics.includes(name)) {
+      throw new UserError(`אין נושא "${name}" במרחב "${s.name}". קיימים: ${s.topics.join(", ") || "אין"}. נושא חדש רק אם ביקשו במפורש, עם new_topic=true`);
+    }
+  }
+}
+
+const FILTERS = ["ids", "space", "topic", "status", "priority", "overdue", "due_on", "due_before", "due_after", "no_due_date", "search"];
 
 /** A malformed filter must fail: ignoring it would silently widen the selection. */
 function select(turn: Turn, a: Args): Task[] {
@@ -99,6 +109,12 @@ function select(turn: Turn, a: Args): Task[] {
   if (given("space")) {
     const { id } = findSpace(turn, a.space);
     checks.push((t) => t.space_id === id);
+  }
+  if (given("topic")) {
+    if (!turn.spaces.some((s) => s.topics.includes(a.topic as string))) {
+      throw new UserError(`הנושא "${a.topic}" לא נמצא בבחירה הנוכחית. קיימים: ${turn.spaces.flatMap((s) => s.topics).join(", ") || "אין"}`);
+    }
+    checks.push((t) => t.topic === a.topic);
   }
   if (given("status")) {
     if (!STATUSES.includes(a.status as never)) throw new UserError("סטטוס לא מוכר");
@@ -134,6 +150,7 @@ function describe(turn: Turn, t: Task) {
     id: t.id,
     title: t.title,
     space: turn.spaces.find((s) => s.id === t.space_id)?.name,
+    ...(t.topic ? { topic: t.topic } : {}),
     status: t.status,
     priority: t.priority,
     due_date: t.due_date,
@@ -147,6 +164,7 @@ function describe(turn: Turn, t: Task) {
 const filterSchema = {
   ids: { type: "array", items: { type: "integer" }, description: "Specific task ids" },
   space: { type: "string", description: "Exact space name" },
+  topic: { type: "string", description: "Exact topic name. Topics are sub-groups inside a space." },
   status: { type: "string", enum: [...STATUSES] },
   priority: { type: "string", enum: [...PRIORITIES] },
   overdue: { type: "boolean", description: "Due date passed and not done" },
@@ -156,6 +174,7 @@ const filterSchema = {
   no_due_date: { type: "boolean" },
   search: { type: "string", description: "Text in title or notes" },
 };
+const newTopicSchema = { type: "boolean", description: "Allow a topic name that does not exist yet. Only when the user asked to open a new topic." };
 const allSchema = { type: "boolean", description: "Every task in the current scope. Only when the user asked for all tasks." };
 
 const tool = (name: string, description: string, properties: Record<string, unknown>, required: string[] = []): FunctionTool => ({
@@ -178,6 +197,7 @@ export const TOOLS: FunctionTool[] = [
         properties: {
           title: { type: "string" },
           space: { type: "string", description: "Exact space name. Optional when the scope is a single space." },
+          topic: { type: "string", description: "Exact name of one of that space's topics, when one clearly fits" },
           priority: { type: "string", enum: [...PRIORITIES] },
           status: { type: "string", enum: [...STATUSES] },
           due_date: { type: "string", description: "YYYY-MM-DD" },
@@ -185,6 +205,7 @@ export const TOOLS: FunctionTool[] = [
         },
       },
     },
+    new_topic: newTopicSchema,
   }, ["tasks"]),
   tool("update_tasks", "Apply the same changes to every selected task. Select with ids, filters (AND), or all=true.", {
     ...filterSchema,
@@ -200,12 +221,15 @@ export const TOOLS: FunctionTool[] = [
         due_date: { type: ["string", "null"], description: "Set this exact date, YYYY-MM-DD, or null to clear. Use it whenever the user names a target day, such as מחר or יום ראשון." },
         shift_days: { type: "integer", description: "Add N days to each task's own current due date. Only when the user gives an amount of time, such as ביומיים or בשבוע. Never for a target day." },
         space: { type: "string", description: "Move to this space (exact name)" },
+        topic: { type: ["string", "null"], description: "Move to this topic (exact name), or null for no topic" },
       },
     },
+    new_topic: newTopicSchema,
   }, ["changes"]),
   tool("delete_tasks", "Delete the selected tasks. Always waits for the user's approval.", { ...filterSchema, all: allSchema }),
   tool("summarize_tasks", "Counts by status and priority, overdue, due today, closed this week, and the most important open tasks.", {
     space: { type: "string", description: "Optional: a single space, exact name" },
+    topic: { type: "string", description: "Optional: a single topic, exact name" },
   }),
 ];
 
@@ -223,7 +247,7 @@ function runTool(turn: Turn, name: string, a: Args): unknown {
       return { total: found.length, tasks: found.slice(0, READ_LIMIT).map((t) => describe(turn, t)) };
     }
     case "summarize_tasks": {
-      const tasks = select(turn, { space: a.space });
+      const tasks = select(turn, { space: a.space, topic: a.topic });
       const open = tasks.filter((t) => t.status !== "done").sort(byPriority);
       const tally = <K extends string>(keys: readonly K[], of: (t: Task) => K, list: Task[]) =>
         Object.fromEntries(keys.map((k) => [k, list.filter((t) => of(t) === k).length]));
@@ -244,14 +268,16 @@ function runTool(turn: Turn, name: string, a: Args): unknown {
       const tasks = (a.tasks as Args[]).map(({ space, ...raw }) => {
         const patch = parseTaskPatch(raw);
         if (!patch.title) throw new UserError("חסר שם משימה");
-        return { ...patch, title: patch.title, space_id: findSpace(turn, space).id };
+        const space_id = findSpace(turn, space).id;
+        checkTopic(turn, [space_id], patch.topic ?? "", a.new_topic === true);
+        return { ...patch, title: patch.title, space_id };
       });
       return stage(turn, { type: "add", tasks }, tasks.length);
     }
     case "update_tasks": {
-      const { shift_days: shift, space, title, notes, status, priority, due_date } = (a.changes ?? {}) as Args;
+      const { shift_days: shift, space, topic, title, notes, status, priority, due_date } = (a.changes ?? {}) as Args;
       // Listed one by one so a made-up space_id can't move tasks out of the scope.
-      const patch = parseTaskPatch({ title, notes, status, priority, due_date });
+      const patch = parseTaskPatch({ title, notes, status, priority, due_date, topic: topic === null ? "" : topic });
       if (space !== undefined) patch.space_id = findSpace(turn, space).id;
       if (shift !== undefined && !Number.isInteger(shift)) throw new UserError("shift_days חייב להיות מספר שלם");
       if (shift !== undefined && patch.due_date !== undefined) throw new UserError("אפשר due_date או shift_days, לא שניהם");
@@ -260,6 +286,7 @@ function runTool(turn: Turn, name: string, a: Args): unknown {
 
       const selected = selectForWrite(turn, a);
       if (patch.title !== undefined && selected.length > 1) throw new UserError("אפשר לשנות כותרת רק למשימה אחת בכל פעם");
+      if (patch.topic) checkTopic(turn, patch.space_id ? [patch.space_id] : selected.map((t) => t.space_id), patch.topic, a.new_topic === true);
       const keys = Object.keys(patch) as (keyof TaskPatch & keyof Task)[];
       // Tasks already in the requested state are not a change, so they don't count.
       const changing = selected.filter((t) => keys.some((k) => t[k] !== patch[k]) || (shiftDays && t.due_date !== null));
@@ -293,6 +320,8 @@ function describeOp(turn: Turn, op: Op) {
     p.due_date === null && "בלי תאריך יעד",
     shiftDays && `${shiftDays > 0 ? "דחייה" : "הקדמה"} ב-${Math.abs(shiftDays)} ימים`,
     p.space_id && `העברה אל ${turn.spaces.find((s) => s.id === p.space_id)?.name}`,
+    p.topic && `נושא ${p.topic}`,
+    p.topic === "" && "בלי נושא",
     p.title && `כותרת "${p.title}"`,
     p.notes !== undefined && "תיאור חדש",
   ].filter(Boolean);
@@ -344,8 +373,9 @@ function instructions(turn: Turn, scope: Scope) {
 Today is ${turn.now} (Israel). Upcoming days: ${calendar}.
 Resolve dates such as "מחר" or "עד ה-10" to YYYY-MM-DD. "עד ה-10" is the nearest upcoming 10th of a month.
 
-Current scope: ${scope === "all" ? "all spaces" : "one space"}. Spaces you can see and change: ${turn.spaces.map((s) => `"${s.name}"`).join(", ") || "none"}.
+Current scope: ${scope === "all" ? "all spaces" : "one space"}. Spaces you can see and change: ${turn.spaces.map((s) => `"${s.name}"${s.topics.length ? ` (topics: ${s.topics.map((t) => `"${t}"`).join(", ")})` : ""}`).join(", ") || "none"}.
 You only work inside this scope. If the user asks about a space that is not listed, don't put the task elsewhere: explain that the selection at the top of the chat can be changed.
+Topics are optional sub-groups inside a space. When the user names a topic, such as "תוסיף לקניות חלב", use that topic and the space it belongs to. When a new task clearly fits an existing topic, set it. Open a new topic only when asked to.
 If several spaces are available and it is unclear where a new task belongs, ask.
 
 Statuses: new=חדשה, in_progress=בעבודה, paused=בהשהייה, done=הושלמה. Priorities, high to low: urgent=דחוף, high=גבוהה, medium=בינונית, low=נמוכה. Always use the Hebrew names with the user and never mention task ids.

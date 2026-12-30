@@ -126,7 +126,7 @@ function Card({ task, showDate, lifted }: { task: Task; showDate?: boolean; lift
       <button className="min-w-0 flex-1 py-2.5 pe-2 text-start" onClick={() => openTask({ id: task.id })}>
         <span className={`block leading-snug font-semibold break-words ${done ? "text-dim line-through" : ""}`}>{task.title}</span>
         <span className="mt-1.5 flex items-center gap-1.5 text-sm font-semibold">
-          <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: space?.color }} aria-hidden /><span className="truncate">{space?.name}</span>
+          <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: space?.color }} aria-hidden /><span className="truncate">{space?.name}{task.topic && ` · ${task.topic}`}</span>
         </span>
         <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
           <PriorityTag priority={task.priority} />

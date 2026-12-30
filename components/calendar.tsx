@@ -11,7 +11,7 @@ import { Sheet } from "./ui";
 const VISIBLE = 3;
 const UNDATED = "undated";
 
-export function Calendar({ space, tasks }: { space: Space; tasks: Task[] }) {
+export function Calendar({ space, tasks, topic }: { space: Space; tasks: Task[]; topic: string | null }) {
   const { today, openTask, patchTask } = useApp();
   const [[year, month], setMonth] = useState(() => [Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1]);
   const [dragging, setDragging] = useState<Task | null>(null);
@@ -54,7 +54,7 @@ export function Calendar({ space, tasks }: { space: Space; tasks: Task[] }) {
           {monthGrid(year, month).map((day) => (
             <Day
               key={day} day={day} tasks={on(day)} isToday={day === today} outside={Number(day.slice(5, 7)) - 1 !== month}
-              onNew={() => openTask({ space_id: space.id, due_date: day })} onMore={() => setDayOpen(day)}
+              onNew={() => openTask({ space_id: space.id, due_date: day, topic: topic ?? "" })} onMore={() => setDayOpen(day)}
             />
           ))}
         </div>
@@ -68,7 +68,7 @@ export function Calendar({ space, tasks }: { space: Space; tasks: Task[] }) {
           <ul className="space-y-1.5">
             {on(dayOpen).map((t) => <li key={t.id}><button className="w-full text-start" onClick={() => { setDayOpen(null); openTask({ id: t.id }); }}><Pill task={t} large /></button></li>)}
           </ul>
-          <button className="btn-quiet mt-4 w-full" onClick={() => { setDayOpen(null); openTask({ space_id: space.id, due_date: dayOpen }); }}>משימה חדשה ליום הזה</button>
+          <button className="btn-quiet mt-4 w-full" onClick={() => { setDayOpen(null); openTask({ space_id: space.id, due_date: dayOpen, topic: topic ?? "" }); }}>משימה חדשה ליום הזה</button>
         </Sheet>
       )}
     </DndContext>

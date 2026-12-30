@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Check, CircleDashed, CirclePause, CirclePlay, Columns3, ListTodo, X } from "lucide-react";
+import { CalendarDays, Check, CircleDashed, CirclePause, CirclePlay, Columns3, ListTodo, Tag, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { dueLabel } from "@/lib/dates";
 import { PRIORITY, STATUS, type Priority, type Status, type Task, type View } from "@/lib/domain";
@@ -32,6 +32,15 @@ export function StatusTag({ status }: { status: Status }) {
   return (
     <span className="inline-flex items-center gap-1 text-sm whitespace-nowrap text-dim">
       <Icon size={15} aria-hidden /> {STATUS[status].label}
+    </span>
+  );
+}
+
+export function TopicTag({ topic, color }: { topic: string; color?: string }) {
+  if (!topic) return null;
+  return (
+    <span className="inline-flex max-w-full items-center gap-1 rounded-md border px-1.5 py-px text-[13px] font-semibold" style={{ borderColor: `${color}59`, background: `${color}12` }}>
+      <Tag size={12} className="shrink-0" style={{ color }} aria-hidden /> <span className="truncate">{topic}</span>
     </span>
   );
 }

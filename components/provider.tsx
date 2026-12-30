@@ -2,10 +2,10 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { today as todayIso } from "@/lib/dates";
-import type { AppData, NewTask, Space, Status, Task, TaskPatch, View } from "@/lib/domain";
+import type { AppData, NewTask, Space, Status, Task, TaskPatch, TopicEdit, View } from "@/lib/domain";
 
-export type SpaceInput = { name: string; color: string; view: View };
-export type TaskDialogState = { id: number } | { space_id?: number; due_date?: string; status?: Status };
+export type SpaceInput = { name: string; color: string; view: View; topics?: TopicEdit[] };
+export type TaskDialogState = { id: number } | { space_id?: number; due_date?: string; status?: Status; topic?: string };
 export type SpaceDialogState = { id?: number };
 
 interface AppState extends AppData {
@@ -123,6 +123,7 @@ export function AppProvider({ initial, children }: { initial: AppData; children:
                 if (t.id !== id) return t;
                 const moved = patch.status !== undefined || patch.space_id !== undefined;
                 const next = { ...t, ...patch, position: patch.position ?? (moved ? end : t.position) };
+                if (next.space_id !== t.space_id && patch.topic === undefined) next.topic = "";
                 if (patch.status) next.completed_on = patch.status === "done" ? (t.completed_on ?? todayIso()) : null;
                 return next;
               }),
@@ -134,11 +135,15 @@ export function AppProvider({ initial, children }: { initial: AppData; children:
       removeTask: async (id) =>
         (await save((d) => ({ ...d, tasks: d.tasks.filter((t) => t.id !== id) }), () => api("DELETE", `/api/tasks/${id}`))) !== null,
       addSpace: (s) => save(null, () => api<Space>("POST", "/api/spaces", s), (d, space) => ({ ...d, spaces: [...d.spaces, space] })),
-      patchSpace: async (id, patch) =>
-        (await save(
+      patchSpace: async (id, { topics, ...patch }) => {
+        const saved = await save(
           (d) => ({ ...d, spaces: d.spaces.map((s) => (s.id === id ? { ...s, ...patch } : s)) }),
-          () => api("PATCH", `/api/spaces/${id}`, patch),
-        )) !== null,
+          () => api("PATCH", `/api/spaces/${id}`, { ...patch, topics }),
+        );
+        // Renaming a topic changes its tasks too, so load them again.
+        if (saved && topics) await refresh().catch(() => {});
+        return saved !== null;
+      },
       removeSpace: async (id) =>
         (await save(
           (d) => ({ ...d, spaces: d.spaces.filter((s) => s.id !== id), tasks: d.tasks.filter((t) => t.space_id !== id) }),

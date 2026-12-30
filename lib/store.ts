@@ -1,6 +1,6 @@
-import { db, type Db } from "./db";
+import { db, transaction, type Db } from "./db";
 import { isIsoDate } from "./dates";
-import { PRIORITIES, STATUSES, VIEWS, type AppData, type NewTask, type Space, type Task, type TaskPatch, type View } from "./domain";
+import { PRIORITIES, STATUSES, VIEWS, type AppData, type NewTask, type Space, type Task, type TaskPatch, type TopicEdit, type View } from "./domain";
 
 /** An error whose message is safe to show to the user. */
 export class UserError extends Error {
@@ -9,8 +9,8 @@ export class UserError extends Error {
   }
 }
 
-const SPACE_COLS = "id, name, color, view";
-const TASK_COLS = `id, space_id, title, notes, priority, status, due_date, position,
+const SPACE_COLS = "id, name, color, view, topics";
+const TASK_COLS = `id, space_id, title, topic, notes, priority, status, due_date, position,
   (completed_at AT TIME ZONE 'Asia/Jerusalem')::date AS completed_on`;
 
 export const listSpaces = (conn: Db = db) => conn.query<Space>(`SELECT ${SPACE_COLS} FROM mytasks_spaces ORDER BY id`);
@@ -51,6 +51,9 @@ export async function countAgentRequest() {
 
 type Raw = Record<string, unknown>;
 
+const MAX_TOPICS = 30;
+const topicName = (v: unknown, required: boolean) => text(v, "שם נושא", 40, required);
+
 function text(v: unknown, label: string, max: number, required: boolean) {
   if (typeof v !== "string") throw new UserError(`${label} לא תקין`);
   const s = v.trim();
@@ -68,6 +71,7 @@ function oneOf<T extends string>(v: unknown, options: readonly T[], label: strin
 export function parseTaskPatch(raw: Raw): TaskPatch {
   const p: TaskPatch = {};
   if (raw.title !== undefined) p.title = text(raw.title, "שם משימה", 300, true);
+  if (raw.topic !== undefined) p.topic = topicName(raw.topic, false);
   if (raw.notes !== undefined) p.notes = text(raw.notes, "תיאור", 5000, false);
   if (raw.priority !== undefined) p.priority = oneOf(raw.priority, PRIORITIES, "ערך עדיפות");
   if (raw.status !== undefined) p.status = oneOf(raw.status, STATUSES, "ערך סטטוס");
@@ -97,12 +101,17 @@ export function parseNewTask(raw: Raw): NewTask {
 
 export async function createTask(t: NewTask, conn: Db = db): Promise<Task> {
   const rows = await conn.query<Task>(
-    `INSERT INTO mytasks_tasks (space_id, title, notes, priority, status, due_date, completed_at, position)
+    // A topic that is new to the space joins its list in the same statement.
+    `WITH s AS (
+       UPDATE mytasks_spaces SET topics = CASE WHEN $8 = '' OR $8 = ANY(topics) THEN topics ELSE array_append(topics, $8::text) END
+        WHERE id = $1 RETURNING id
+     )
+     INSERT INTO mytasks_tasks (space_id, title, notes, priority, status, due_date, completed_at, position, topic)
      SELECT s.id, $2, $3, $4, $5, $6::date, CASE WHEN $5 = 'done' THEN now() END,
-            COALESCE($7::float8, (SELECT COALESCE(MAX(position), 0) + 1024 FROM mytasks_tasks))
-       FROM mytasks_spaces s WHERE s.id = $1
+            COALESCE($7::float8, (SELECT COALESCE(MAX(position), 0) + 1024 FROM mytasks_tasks)), $8
+       FROM s
      RETURNING ${TASK_COLS}`,
-    [t.space_id, t.title, t.notes ?? "", t.priority ?? "medium", t.status ?? "new", t.due_date ?? null, t.position ?? null],
+    [t.space_id, t.title, t.notes ?? "", t.priority ?? "medium", t.status ?? "new", t.due_date ?? null, t.position ?? null, t.topic ?? ""],
   );
   if (!rows[0]) throw new UserError("המרחב לא נמצא", 404);
   return rows[0];
@@ -120,7 +129,12 @@ export async function updateTasks(
   if (patch.title !== undefined) sets.push(`title = ${bind(patch.title)}`);
   if (patch.notes !== undefined) sets.push(`notes = ${bind(patch.notes)}`);
   if (patch.priority !== undefined) sets.push(`priority = ${bind(patch.priority)}`);
-  if (patch.space_id !== undefined) sets.push(`space_id = ${bind(patch.space_id, "::int")}`);
+  const space = patch.space_id !== undefined && bind(patch.space_id, "::int");
+  if (space) sets.push(`space_id = ${space}`);
+  const topic = patch.topic !== undefined && bind(patch.topic, "::text");
+  if (topic) sets.push(`topic = ${topic}`);
+  // Topics belong to a space, so a task that moves without a new topic loses the old one.
+  else if (space) sets.push(`topic = CASE WHEN space_id = ${space} THEN topic ELSE '' END`);
   if (patch.due_date !== undefined) sets.push(`due_date = ${bind(patch.due_date, "::date")}`);
   else if (opts.shiftDays) sets.push(`due_date = due_date + ${bind(opts.shiftDays, "::int")}`);
   if (patch.status !== undefined) {
@@ -134,7 +148,12 @@ export async function updateTasks(
   const scope = opts.within ? ` AND space_id = ANY(${bind(opts.within)}::int[])` : "";
   try {
     return await (opts.conn ?? db).query<Task>(
-      `UPDATE mytasks_tasks SET ${sets.join(", ")} WHERE id = ANY($1::int[])${scope} RETURNING ${TASK_COLS}`,
+      `WITH changed AS (UPDATE mytasks_tasks SET ${sets.join(", ")} WHERE id = ANY($1::int[])${scope} RETURNING *)${
+        patch.topic
+          ? `, listed AS (UPDATE mytasks_spaces SET topics = array_append(topics, ${topic})
+               WHERE id IN (SELECT space_id FROM changed) AND NOT ${topic} = ANY(topics))`
+          : ""
+      } SELECT ${TASK_COLS} FROM changed`,
       params,
     );
   } catch (e) {
@@ -154,12 +173,22 @@ export async function deleteTasks(ids: number[], opts: { within?: number[]; conn
 /* ---------- spaces ---------- */
 
 function parseSpace(raw: Raw) {
-  const p: { name?: string; color?: string; view?: View } = {};
+  const p: { name?: string; color?: string; view?: View; topics?: TopicEdit[] } = {};
   if (raw.name !== undefined) p.name = text(raw.name, "שם מרחב", 40, true);
   if (raw.view !== undefined) p.view = oneOf(raw.view, VIEWS, "סוג תצוגה");
   if (raw.color !== undefined) {
     if (typeof raw.color !== "string" || !/^#[0-9a-f]{6}$/i.test(raw.color)) throw new UserError("צבע לא תקין");
     p.color = raw.color;
+  }
+  if (raw.topics !== undefined) {
+    if (!Array.isArray(raw.topics) || raw.topics.length > 2 * MAX_TOPICS) throw new UserError("רשימת נושאים לא תקינה");
+    p.topics = raw.topics.map((e: Raw | null) => ({
+      was: e?.was == null ? null : topicName(e.was, true),
+      name: e?.name == null ? null : topicName(e.name, true),
+    }));
+    const names = p.topics.flatMap((e) => e.name ?? []);
+    if (new Set(names).size < names.length) throw new UserError("יש שני נושאים באותו שם");
+    if (names.length > MAX_TOPICS) throw new UserError(`אפשר עד ${MAX_TOPICS} נושאים במרחב`);
   }
   return p;
 }
@@ -168,21 +197,39 @@ export async function createSpace(raw: Raw): Promise<Space> {
   const p = parseSpace(raw);
   if (!p.name || !p.color || !p.view) throw new UserError("חסרים פרטים ליצירת המרחב");
   const [row] = await db.query<Space>(
-    `INSERT INTO mytasks_spaces (name, color, view) VALUES ($1, $2, $3) RETURNING ${SPACE_COLS}`,
-    [p.name, p.color, p.view],
+    `INSERT INTO mytasks_spaces (name, color, view, topics) VALUES ($1, $2, $3, $4) RETURNING ${SPACE_COLS}`,
+    [p.name, p.color, p.view, p.topics?.flatMap((e) => e.name ?? []) ?? []],
   );
   return row;
 }
 
 export async function updateSpace(id: number, raw: Raw): Promise<Space> {
   const p = parseSpace(raw);
-  const [row] = await db.query<Space>(
-    `UPDATE mytasks_spaces SET name = COALESCE($2, name), color = COALESCE($3, color), view = COALESCE($4, view)
-      WHERE id = $1 RETURNING ${SPACE_COLS}`,
-    [id, p.name ?? null, p.color ?? null, p.view ?? null],
-  );
-  if (!row) throw new UserError("המרחב לא נמצא", 404);
-  return row;
+  return transaction(async (tx) => {
+    const [space] = await tx.query<Space>(`SELECT ${SPACE_COLS} FROM mytasks_spaces WHERE id = $1 FOR UPDATE`, [id]);
+    if (!space) throw new UserError("המרחב לא נמצא", 404);
+    let topics = space.topics;
+    if (p.topics) {
+      const edits = p.topics.filter((e) => e.was === null || space.topics.includes(e.was));
+      // A topic the editor didn't know about, such as one the agent just added, is kept.
+      const unseen = space.topics.filter((t) => !edits.some((e) => e.was === t));
+      topics = [...new Set([...edits.flatMap((e) => e.name ?? []), ...unseen])];
+      const known = edits.filter((e) => e.was !== null);
+      // One statement, so swapping two names works.
+      await tx.query(
+        `UPDATE mytasks_tasks t SET topic = COALESCE(m.name, ''), updated_at = now()
+           FROM unnest($2::text[], $3::text[]) AS m(was, name)
+          WHERE t.space_id = $1 AND t.topic = m.was AND t.topic IS DISTINCT FROM m.name`,
+        [id, known.map((e) => e.was), known.map((e) => e.name)],
+      );
+    }
+    const [row] = await tx.query<Space>(
+      `UPDATE mytasks_spaces SET name = COALESCE($2, name), color = COALESCE($3, color), view = COALESCE($4, view), topics = $5
+        WHERE id = $1 RETURNING ${SPACE_COLS}`,
+      [id, p.name ?? null, p.color ?? null, p.view ?? null, topics],
+    );
+    return row;
+  });
 }
 
 export const deleteSpace = (id: number) => db.query("DELETE FROM mytasks_spaces WHERE id = $1", [id]);

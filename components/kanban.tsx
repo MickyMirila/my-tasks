@@ -10,7 +10,7 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { PRIORITY, STATUS, STATUSES, type Space, type Status, type Task } from "@/lib/domain";
 import { useApp } from "./provider";
-import { DueTag, PriorityTag, STATUS_ICON } from "./ui";
+import { DueTag, PriorityTag, STATUS_ICON, TopicTag } from "./ui";
 
 type Columns = Record<Status, Task[]>;
 
@@ -28,7 +28,7 @@ const collision: CollisionDetection = (args) => {
   return cards.length ? cards : hits.length ? hits : closestCorners(args);
 };
 
-export function Kanban({ space, tasks }: { space: Space; tasks: Task[] }) {
+export function Kanban({ space, tasks, topic }: { space: Space; tasks: Task[]; topic: string | null }) {
   const { patchTask } = useApp();
   // While dragging, the board works on its own copy so cards can make room.
   const [drag, setDrag] = useState<{ task: Task; cols: Columns } | null>(null);
@@ -80,14 +80,14 @@ export function Kanban({ space, tasks }: { space: Space; tasks: Task[] }) {
       onDragOver={onOver} onDragEnd={onEnd} onDragCancel={() => setDrag(null)}
     >
       <div className="-mx-4 grid snap-x auto-cols-[minmax(15.5rem,1fr)] grid-flow-col gap-3 overflow-x-auto px-4 pb-3 sm:-mx-7 sm:px-7">
-        {STATUSES.map((s) => <Column key={s} status={s} tasks={cols[s]} space={space} />)}
+        {STATUSES.map((s) => <Column key={s} status={s} tasks={cols[s]} space={space} topic={topic} />)}
       </div>
       <DragOverlay>{drag && <Card task={drag.task} lifted />}</DragOverlay>
     </DndContext>
   );
 }
 
-function Column({ status, tasks, space }: { status: Status; tasks: Task[]; space: Space }) {
+function Column({ status, tasks, space, topic }: { status: Status; tasks: Task[]; space: Space; topic: string | null }) {
   const { openTask } = useApp();
   const { setNodeRef, isOver } = useDroppable({ id: status });
   const Icon = STATUS_ICON[status];
@@ -96,7 +96,7 @@ function Column({ status, tasks, space }: { status: Status; tasks: Task[]; space
       <header className="flex items-center gap-2 ps-2 pb-1.5 font-bold">
         <Icon size={17} className="text-dim" aria-hidden /> {STATUS[status].label}
         <span className="font-semibold text-dim tabular-nums">{tasks.length}</span>
-        <button className="icon-btn ms-auto" onClick={() => openTask({ space_id: space.id, status })} aria-label={`משימה חדשה בעמודה ${STATUS[status].label}`}><Plus size={18} /></button>
+        <button className="icon-btn ms-auto" onClick={() => openTask({ space_id: space.id, status, topic: topic ?? "" })} aria-label={`משימה חדשה בעמודה ${STATUS[status].label}`}><Plus size={18} /></button>
       </header>
       <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
         <ul className="flex flex-1 flex-col gap-2">
@@ -121,7 +121,7 @@ function SortableCard({ task }: { task: Task }) {
 }
 
 function Card({ task, lifted }: { task: Task; lifted?: boolean }) {
-  const { today } = useApp();
+  const { today, spaces } = useApp();
   return (
     <div
       className={`rounded-lg border border-line border-s-4 bg-panel p-3 ${lifted ? "rotate-2 shadow-lift" : "shadow-card hover:border-ink/25"}`}
@@ -129,6 +129,7 @@ function Card({ task, lifted }: { task: Task; lifted?: boolean }) {
     >
       <p className={`text-base leading-snug font-semibold ${task.status === "done" ? "text-dim line-through" : ""}`}>{task.title}</p>
       {task.notes && <p className="mt-1 line-clamp-2 text-sm text-dim">{task.notes}</p>}
+      {task.topic && <div className="mt-2 flex"><TopicTag topic={task.topic} color={spaces.find((s) => s.id === task.space_id)?.color} /></div>}
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
         <PriorityTag priority={task.priority} />
         <DueTag task={task} today={today} />

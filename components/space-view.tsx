@@ -1,8 +1,9 @@
 "use client";
 
-import { Plus, Settings2 } from "lucide-react";
+import { Plus, Settings2, Tag } from "lucide-react";
 import Link from "next/link";
-import { VIEW, VIEWS } from "@/lib/domain";
+import { useState } from "react";
+import { VIEW, VIEWS, topicsOf } from "@/lib/domain";
 import { Calendar } from "./calendar";
 import { Kanban } from "./kanban";
 import { useApp } from "./provider";
@@ -12,6 +13,7 @@ import { VIEW_ICON } from "./ui";
 export function SpaceView({ id }: { id: number }) {
   const { spaces, tasks, patchSpace, openTask, openSpace } = useApp();
   const space = spaces.find((s) => s.id === id);
+  const [picked, setPicked] = useState<string | null>(null); // null shows everything, "" is tasks without a topic
 
   if (!space) {
     return (
@@ -21,6 +23,11 @@ export function SpaceView({ id }: { id: number }) {
       </div>
     );
   }
+  const mine = tasks.filter((t) => t.space_id === id);
+  const topics = topicsOf(space, mine);
+  const topic = picked === "" || topics.includes(picked ?? "") ? picked : null;
+  const visible = topic === null ? mine : mine.filter((t) => t.topic === topic);
+  const openIn = (name: string) => mine.filter((t) => t.topic === name && t.status !== "done").length;
   const Current = { kanban: Kanban, todo: Todo, calendar: Calendar }[space.view];
 
   return (
@@ -47,10 +54,27 @@ export function SpaceView({ id }: { id: number }) {
               );
             })}
           </div>
-          <button className="btn-main" onClick={() => openTask({ space_id: id })}><Plus size={18} /> משימה חדשה</button>
+          <button className="btn-main" onClick={() => openTask({ space_id: id, topic: topic ?? "" })}><Plus size={18} /> משימה חדשה</button>
         </div>
       </header>
-      <Current key={space.id} space={space} tasks={tasks.filter((t) => t.space_id === id)} />
+      {topics.length > 0 && (
+        <div className="mb-5 flex flex-wrap items-center gap-2" role="group" aria-label="סינון לפי נושא">
+          <Tag size={17} className="text-dim" aria-hidden />
+          {[null, ...topics, ...(mine.some((t) => !t.topic) ? [""] : [])].map((name) => {
+            const on = name === topic;
+            return (
+              <button
+                key={name ?? "all"} aria-pressed={on} onClick={() => setPicked(name)}
+                className={`h-9 rounded-full border px-3.5 text-[15px] font-semibold ${on ? "text-white" : "border-line bg-panel hover:border-ink/25"}`}
+                style={on ? { background: space.color, borderColor: space.color } : undefined}
+              >
+                {name === null ? "הכול" : name || "בלי נושא"} {name !== null && <span className={`tabular-nums ${on ? "" : "text-dim"}`}>{openIn(name)}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <Current space={space} tasks={visible} topics={topics} topic={topic} />
     </div>
   );
 }

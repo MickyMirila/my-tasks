@@ -1,9 +1,10 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { addDays, weekStart } from "@/lib/dates";
-import { PRIORITIES, PRIORITY, STATUS, STATUSES } from "@/lib/domain";
+import { PRIORITIES, PRIORITY, STATUS, STATUSES, topicsOf } from "@/lib/domain";
+import type { TaskPatch } from "@/lib/domain";
 import { useApp, type TaskDialogState } from "./provider";
 import { STATUS_ICON, Sheet } from "./ui";
 
@@ -14,11 +15,13 @@ export function TaskDialog({ state }: { state: TaskDialogState }) {
   const [form, setForm] = useState({
     title: existing?.title ?? "",
     notes: existing?.notes ?? "",
+    topic: existing?.topic ?? preset.topic ?? "",
     priority: existing?.priority ?? ("medium" as const),
     status: existing?.status ?? preset.status ?? ("new" as const),
     due_date: existing?.due_date ?? preset.due_date ?? null,
     space_id: existing?.space_id ?? preset.space_id ?? spaces[0]?.id,
   });
+  const [naming, setNaming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const close = () => openTask(null);
@@ -36,6 +39,12 @@ export function TaskDialog({ state }: { state: TaskDialogState }) {
     );
   }
 
+  const topicsIn = (id: number) => {
+    const space = spaces.find((s) => s.id === id);
+    return space ? topicsOf(space, tasks) : [];
+  };
+  const topics = topicsIn(form.space_id);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!form.title.trim()) return;
@@ -43,7 +52,8 @@ export function TaskDialog({ state }: { state: TaskDialogState }) {
     let ok: boolean;
     if (existing) {
       // Send only what changed, so an edit doesn't undo something the agent just did.
-      const changed = Object.fromEntries(Object.entries(form).filter(([k, v]) => existing[k as keyof typeof form] !== v));
+      const changed: TaskPatch = Object.fromEntries(Object.entries(form).filter(([k, v]) => existing[k as keyof typeof form] !== v));
+      if ("space_id" in changed) changed.topic = form.topic; // a move clears the topic unless it is sent
       ok = !Object.keys(changed).length || (await patchTask(existing.id, changed));
     } else {
       ok = await addTask(form);
@@ -105,10 +115,27 @@ export function TaskDialog({ state }: { state: TaskDialogState }) {
 
         <div>
           <label className="field-label" htmlFor="task-space">מרחב</label>
-          <select id="task-space" className="field" value={form.space_id} onChange={(e) => set({ space_id: Number(e.target.value) })}>
+          <select id="task-space" className="field" value={form.space_id} onChange={(e) => {
+            const space_id = Number(e.target.value);
+            setNaming(false);
+            set({ space_id, topic: topicsIn(space_id).includes(form.topic) ? form.topic : "" });
+          }}>
             {spaces.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         </div>
+
+        <fieldset>
+          <legend className="field-label">נושא (לא חובה)</legend>
+          <div className="flex flex-wrap gap-2">
+            {topics.map((name) => {
+              const on = !naming && form.topic === name;
+              return <button key={name} type="button" aria-pressed={on} onClick={() => { setNaming(false); set({ topic: on ? "" : name }); }} className={`${chip(on)} px-3 ${on ? "border-brand bg-brand-soft" : ""}`}>{name}</button>;
+            })}
+            {naming
+              ? <input autoFocus className="field h-10 w-48" value={form.topic} onChange={(e) => set({ topic: e.target.value })} maxLength={40} placeholder="שם הנושא החדש" aria-label="שם הנושא החדש" />
+              : <button type="button" className={`${chip(false)} px-3 text-dim`} onClick={() => { setNaming(true); set({ topic: "" }); }}><Plus size={16} aria-hidden /> נושא חדש</button>}
+          </div>
+        </fieldset>
 
         <div>
           <label className="field-label" htmlFor="task-notes">תיאור (לא חובה)</label>

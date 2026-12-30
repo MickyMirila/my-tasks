@@ -6,7 +6,7 @@ import { WEEKDAYS, longDate, weekStart, weekday } from "@/lib/dates";
 import { byPriority, type Space, type Task } from "@/lib/domain";
 import { useApp } from "./provider";
 import { NoSpacesShown, SpaceFilter } from "./space-filter";
-import { DoneCheck, DueTag, PriorityTag, StatusTag, VIEW_ICON } from "./ui";
+import { DoneCheck, DueTag, PriorityTag, StatusTag, TopicTag, VIEW_ICON } from "./ui";
 
 export function Dashboard() {
   const { spaces, tasks, hiddenSpaceIds, today, openTask, openSpace } = useApp();
@@ -99,6 +99,7 @@ function Group({ title, tasks, empty, alert }: { title: string; tasks: Task[]; e
                 <button className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 py-3 pe-4 text-start" onClick={() => openTask({ id: t.id })}>
                   <span className="min-w-[55%] flex-1 text-base font-semibold sm:min-w-0">{t.title}</span>
                   <span className="flex items-center gap-1.5 text-sm font-semibold sm:w-24"><span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: space.color }} aria-hidden /><span className="truncate">{space.name}</span></span>
+                  <TopicTag topic={t.topic} color={space.color} />
                   <span className="hidden w-20 sm:inline"><StatusTag status={t.status} /></span>
                   <span className="sm:w-36"><DueTag task={t} today={today} /></span>
                   <span className="sm:w-20"><PriorityTag priority={t.priority} /></span>
