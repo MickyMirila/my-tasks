@@ -8,7 +8,7 @@ import { PRIORITY, type Task } from "@/lib/domain";
 import { PLANNER_DAYS, planDays } from "@/lib/planner";
 import { useApp } from "./provider";
 import { NoSpacesShown, SpaceFilter } from "./space-filter";
-import { DoneCheck, PriorityTag, StatusTag } from "./ui";
+import { DoneCheck, PriorityTag, StatusTag, TopicTag } from "./ui";
 
 const UNDATED = "undated";
 
@@ -125,10 +125,11 @@ function Card({ task, showDate, lifted }: { task: Task; showDate?: boolean; lift
       <span className="pt-2.5"><DoneCheck task={task} onToggle={() => patchTask(task.id, { status: done ? "new" : "done" })} /></span>
       <button className="min-w-0 flex-1 py-2.5 pe-2 text-start" onClick={() => openTask({ id: task.id })}>
         <span className={`block leading-snug font-semibold break-words ${done ? "text-dim line-through" : ""}`}>{task.title}</span>
-        <span className="mt-1.5 flex items-center gap-1.5 text-sm font-semibold">
-          <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: space?.color }} aria-hidden /><span className="truncate">{space?.name}{task.topic && ` · ${task.topic}`}</span>
+        <span className="mt-1 flex items-center gap-1.5 text-[13px] text-dim">
+          <span className="size-2 shrink-0 rounded-[3px]" style={{ background: space?.color }} aria-hidden /><span className="truncate">{space?.name}</span>
         </span>
         <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <TopicTag topic={task.topic} space={space} />
           <PriorityTag priority={task.priority} />
           {!done && <StatusTag status={task.status} />}
           {showDate && task.due_date && <span className="text-sm font-bold text-late">{dueLabel(task.due_date, today)}</span>}

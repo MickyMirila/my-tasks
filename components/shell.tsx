@@ -19,15 +19,15 @@ export function Shell({ canLogout, children }: { canLogout: boolean; children: R
 
   return (
     <div className="min-h-dvh lg:ps-64">
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-line bg-page/95 px-4 py-2 lg:hidden">
-        <Logo />
+      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-line bg-page px-4 py-2 lg:hidden">
+        <Link href="/" onClick={() => setMenu(false)} className="rounded-lg" aria-label="המשימות שלי, לדשבורד"><Logo /></Link>
         <button className="icon-btn" onClick={() => setMenu(true)} aria-label="פתיחת תפריט"><Menu size={22} /></button>
       </header>
 
       {menu && <div className="fixed inset-0 z-30 bg-ink/45 lg:hidden" onClick={() => setMenu(false)} />}
       <aside className={`fixed inset-y-0 start-0 z-30 flex w-64 flex-col border-e border-line bg-panel px-3 pt-5 transition-transform lg:visible lg:translate-x-0 ${menu ? "" : "invisible translate-x-full"}`}>
         <div className="flex items-center justify-between px-2">
-          <Logo />
+          <Link href="/" onClick={() => setMenu(false)} className="rounded-lg" aria-label="המשימות שלי, לדשבורד"><Logo /></Link>
           <button className="icon-btn lg:hidden" onClick={() => setMenu(false)} aria-label="סגירת תפריט"><X size={20} /></button>
         </div>
         <Nav path={path} canLogout={canLogout} />

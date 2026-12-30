@@ -79,7 +79,7 @@ export function Kanban({ space, tasks, topic }: { space: Space; tasks: Task[]; t
       }}
       onDragOver={onOver} onDragEnd={onEnd} onDragCancel={() => setDrag(null)}
     >
-      <div className="-mx-4 grid snap-x auto-cols-[minmax(15.5rem,1fr)] grid-flow-col gap-3 overflow-x-auto px-4 pb-3 sm:-mx-7 sm:px-7">
+      <div className="-mx-4 grid snap-x auto-cols-[minmax(13rem,1fr)] grid-flow-col gap-3 overflow-x-auto px-4 pb-3 sm:-mx-7 sm:px-7">
         {STATUSES.map((s) => <Column key={s} status={s} tasks={cols[s]} space={space} topic={topic} />)}
       </div>
       <DragOverlay>{drag && <Card task={drag.task} lifted />}</DragOverlay>
@@ -129,8 +129,8 @@ function Card({ task, lifted }: { task: Task; lifted?: boolean }) {
     >
       <p className={`text-base leading-snug font-semibold ${task.status === "done" ? "text-dim line-through" : ""}`}>{task.title}</p>
       {task.notes && <p className="mt-1 line-clamp-2 text-sm text-dim">{task.notes}</p>}
-      {task.topic && <div className="mt-2 flex"><TopicTag topic={task.topic} color={spaces.find((s) => s.id === task.space_id)?.color} /></div>}
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+        <TopicTag topic={task.topic} space={spaces.find((s) => s.id === task.space_id)} />
         <PriorityTag priority={task.priority} />
         <DueTag task={task} today={today} />
       </div>

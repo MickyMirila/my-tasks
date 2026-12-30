@@ -79,6 +79,15 @@ export const SPACE_COLORS = [
   "#0f8a6d", "#2563c9", "#8b46c1", "#c93a78", "#d1582a", "#b98a00", "#3f8f2f", "#0b8ca3", "#5b5fc7", "#6b7280",
 ];
 
+// Kept away from the red, orange, blue and gray that mark priorities. Neighbors are far apart on purpose.
+const TOPIC_COLORS = ["#8b3fc4", "#0a8a94", "#c62f7d", "#4d8a1f", "#9a6b00", "#4a48c9", "#96492b", "#0e7a4f"];
+
+/** By place in the space's list, so topics that sit together never share a color. */
+export function topicColor(space: Space, topic: string) {
+  const i = space.topics.indexOf(topic);
+  return TOPIC_COLORS[(i < 0 ? space.topics.length : i) % TOPIC_COLORS.length];
+}
+
 /** The space's topics, including one that was just typed on a task and isn't in the saved list yet. */
 export const topicsOf = (space: Space, tasks: Task[]) => [
   ...new Set([...space.topics, ...tasks.filter((t) => t.space_id === space.id && t.topic).map((t) => t.topic)]),

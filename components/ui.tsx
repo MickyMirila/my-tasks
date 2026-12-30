@@ -3,7 +3,7 @@
 import { CalendarDays, Check, CircleDashed, CirclePause, CirclePlay, Columns3, ListTodo, Tag, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { dueLabel } from "@/lib/dates";
-import { PRIORITY, STATUS, type Priority, type Status, type Task, type View } from "@/lib/domain";
+import { PRIORITY, STATUS, topicColor, type Priority, type Space, type Status, type Task, type View } from "@/lib/domain";
 
 export function Logo() {
   return (
@@ -36,11 +36,13 @@ export function StatusTag({ status }: { status: Status }) {
   );
 }
 
-export function TopicTag({ topic, color }: { topic: string; color?: string }) {
-  if (!topic) return null;
+export const topicStyle = (color: string) => ({ background: `${color}1f`, color: `color-mix(in srgb, ${color} 82%, black)` });
+
+export function TopicTag({ topic, space }: { topic: string; space?: Space }) {
+  if (!topic || !space) return null;
   return (
-    <span className="inline-flex max-w-full items-center gap-1 rounded-md border px-1.5 py-px text-[13px] font-semibold" style={{ borderColor: `${color}59`, background: `${color}12` }}>
-      <Tag size={12} className="shrink-0" style={{ color }} aria-hidden /> <span className="truncate">{topic}</span>
+    <span className="inline-flex max-w-full items-center gap-1 rounded-md px-2 py-0.5 text-[13px] font-bold" style={topicStyle(topicColor(space, topic))}>
+      <Tag size={12} className="shrink-0" aria-hidden /> <span className="truncate">{topic}</span>
     </span>
   );
 }

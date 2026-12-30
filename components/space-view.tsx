@@ -3,12 +3,12 @@
 import { Plus, Settings2, Tag } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { VIEW, VIEWS, topicsOf } from "@/lib/domain";
+import { VIEW, VIEWS, topicColor, topicsOf } from "@/lib/domain";
 import { Calendar } from "./calendar";
 import { Kanban } from "./kanban";
 import { useApp } from "./provider";
 import { Todo } from "./todo";
-import { VIEW_ICON } from "./ui";
+import { VIEW_ICON, topicStyle } from "./ui";
 
 export function SpaceView({ id }: { id: number }) {
   const { spaces, tasks, patchSpace, openTask, openSpace } = useApp();
@@ -62,13 +62,14 @@ export function SpaceView({ id }: { id: number }) {
           <Tag size={17} className="text-dim" aria-hidden />
           {[null, ...topics, ...(mine.some((t) => !t.topic) ? [""] : [])].map((name) => {
             const on = name === topic;
+            const color = name ? topicColor(space, name) : name === null ? space.color : "#5c6660";
             return (
               <button
                 key={name ?? "all"} aria-pressed={on} onClick={() => setPicked(name)}
-                className={`h-9 rounded-full border px-3.5 text-[15px] font-semibold ${on ? "text-white" : "border-line bg-panel hover:border-ink/25"}`}
-                style={on ? { background: space.color, borderColor: space.color } : undefined}
+                className={`h-8 rounded-full border px-3 text-sm font-semibold ${on ? "text-white" : "border-transparent hover:border-current"}`}
+                style={on ? { background: color, borderColor: color } : topicStyle(color)}
               >
-                {name === null ? "הכול" : name || "בלי נושא"} {name !== null && <span className={`tabular-nums ${on ? "" : "text-dim"}`}>{openIn(name)}</span>}
+                {name === null ? "הכול" : name || "בלי נושא"} {name !== null && <span className="tabular-nums opacity-75">{openIn(name)}</span>}
               </button>
             );
           })}

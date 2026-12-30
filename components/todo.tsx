@@ -2,9 +2,9 @@
 
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChevronDown, Plus } from "lucide-react";
 import { useState } from "react";
-import { PRIORITIES, PRIORITY, byPriority, type Space, type Task } from "@/lib/domain";
+import { PRIORITIES, PRIORITY, byPriority, topicColor, type Space, type Task } from "@/lib/domain";
 import { useApp } from "./provider";
-import { DoneCheck, DueTag, PriorityTag, StatusTag, TopicTag } from "./ui";
+import { DoneCheck, DueTag, PriorityTag, StatusTag, TopicTag, topicStyle } from "./ui";
 
 export function Todo({ space, tasks, topics, topic }: { space: Space; tasks: Task[]; topics: string[]; topic: string | null }) {
   const { addTask, openTask } = useApp();
@@ -50,15 +50,15 @@ export function Todo({ space, tasks, topics, topic }: { space: Space; tasks: Tas
           const label = name || "בלי נושא";
           return (
             <section key={name} aria-label={label}>
-              <div className="mb-1.5 flex items-center border-b-2 pb-0.5" style={{ borderColor: `${space.color}40` }}>
+              <div className="mb-1.5 flex items-center rounded-lg bg-ink/6 ps-2.5" style={name ? topicStyle(topicColor(space, name)) : undefined}>
                 <h2 className="min-w-0 flex-1">
                   <button className="flex h-10 w-full items-center gap-2 text-lg font-bold" aria-expanded={!shut} onClick={() => setFolded(shut ? folded.filter((f) => f !== name) : [...folded, name])}>
-                    <ChevronDown size={18} className={`shrink-0 text-dim transition-transform ${shut ? "rotate-90" : ""}`} aria-hidden />
-                    <span className="truncate" style={{ color: name ? space.color : undefined }}>{label}</span>
-                    <span className="font-semibold text-dim tabular-nums">{list.length}</span>
+                    <ChevronDown size={18} className={`shrink-0 transition-transform ${shut ? "rotate-90" : ""}`} aria-hidden />
+                    <span className="truncate">{label}</span>
+                    <span className="font-semibold tabular-nums opacity-75">{list.length}</span>
                   </button>
                 </h2>
-                <button className="icon-btn" onClick={() => openTask({ space_id: space.id, topic: name })} aria-label={`משימה חדשה: ${label}`}><Plus size={18} /></button>
+                <button className="icon-btn text-inherit" onClick={() => openTask({ space_id: space.id, topic: name })} aria-label={`משימה חדשה: ${label}`}><Plus size={18} /></button>
               </div>
               {!shut && list.length > 0 && <Rows tasks={list} />}
             </section>
@@ -82,15 +82,15 @@ export function Todo({ space, tasks, topics, topic }: { space: Space; tasks: Tas
           <button className="flex h-10 items-center gap-1.5 font-bold text-dim" onClick={() => setShowDone(!showDone)} aria-expanded={showDone}>
             <ChevronDown size={18} className={`transition-transform ${showDone ? "" : "rotate-90"}`} aria-hidden /> הושלמו ({done.length})
           </button>
-          {showDone && <Rows tasks={done} color={space.color} />}
+          {showDone && <Rows tasks={done} space={space} />}
         </section>
       )}
     </>
   );
 }
 
-/** With a color, each row also shows its topic; under a topic heading that would only repeat it. */
-function Rows({ tasks, color }: { tasks: Task[]; color?: string }) {
+/** With a space, each row also shows its topic; under a topic heading that would only repeat it. */
+function Rows({ tasks, space }: { tasks: Task[]; space?: Space }) {
   const { today, openTask, patchTask } = useApp();
   return (
     <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel shadow-card">
@@ -104,7 +104,7 @@ function Rows({ tasks, color }: { tasks: Task[]; color?: string }) {
                 <span className={`block text-base font-semibold ${done ? "text-dim line-through" : ""}`}>{t.title}</span>
                 {t.notes && <span className="line-clamp-1 text-sm text-dim">{t.notes}</span>}
               </span>
-              {color && <TopicTag topic={t.topic} color={color} />}
+              <TopicTag topic={t.topic} space={space} />
               <span className="sm:w-20"><StatusTag status={t.status} /></span>
               <span className="empty:hidden sm:w-36 sm:empty:block"><DueTag task={t} today={today} /></span>
               <span className="sm:w-20"><PriorityTag priority={t.priority} /></span>
