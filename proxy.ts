@@ -9,4 +9,5 @@ export function proxy(req: NextRequest) {
   return NextResponse.redirect(new URL("/login", req.url));
 }
 
-export const config = { matcher: ["/((?!login$|api/login$|_next/static|_next/image|icon.svg$).*)"] };
+// The icons and manifest stay public: phones fetch them without the session cookie.
+export const config = { matcher: ["/((?!login$|api/login$|_next/static|_next/image|icon.svg$|apple-icon.png$|manifest.webmanifest$).*)"] };
